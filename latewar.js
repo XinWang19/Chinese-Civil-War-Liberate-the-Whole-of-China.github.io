@@ -74,15 +74,33 @@ const LateWar=((W,D)=>{
    return {i:-1,red:false,name:D.islandName(s.t,vacant),leader:'胡琏',loc:N.台北.id,n:s.evac,estimate:Math.max(1,Math.round(s.evac/5)*5)}
  }
  function report(s,a){
+   // 按敌军番号核销一次。战斗减员和退路断绝后放下武器的余部同属周初兵力。
+   const sites=new Map()
    for(const before of a.frame.units){
      if(before.red||!before.n)continue
      const u=s.units[before.i]
      if(u.n)continue
-     const peaceful=a.battles.some(b=>b.peaceful&&b.id===before.loc)
+     const raid=a.raids?.find(r=>r.destroyed===u.i)
+     const loc=raid?.id??before.loc
+     const peaceful=!raid&&a.battles.some(b=>b.peaceful&&b.id===loc)
      const fate=peaceful?'和平改编':fates.get(u.leader)||'逃跑'
      const loss=before.n+(a.replacements?.[u.i]||0)
-     ;(a.fates??=[]).push({i:u.i,loc:before.loc,n:loss,fate})
-     a.lines.push('敌'+u.leader+'部在'+C[before.loc].name+(peaceful?'接受和平改编。':'覆没，主官'+fate+'。'))
+     const record={i:u.i,loc,n:loss,fate}
+     ;(a.fates??=[]).push(record)
+     if(peaceful)continue
+     if(!sites.has(loc))sites.set(loc,{id:loc,n:0,disarmed:0,officers:[]})
+     const site=sites.get(loc)
+     site.n+=loss
+     site.disarmed+=a.disarmed?.[u.i]||0
+     site.officers.push(record)
+   }
+   if(sites.size){
+     a.annihilations=[...sites.values()].sort((x,y)=>y.n-x.n)
+     for(const site of a.annihilations){
+       site.who=a.frame.units.filter(u=>u.red&&u.n&&a.orders[u.i]?.target===site.id&&
+         ['strike','raid','siege'].includes(a.orders[u.i].act)).map(u=>u.i)
+       site.officers.sort((x,y)=>y.n-x.n)
+     }
    }
  }
  return {readiness,broken,effective,scatter,replenish,evacuate,island,report}

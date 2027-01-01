@@ -8,6 +8,36 @@ const Reports=(G=>{
    return high+(wan%10?digits[wan%10]:'')+(wan?'万':'')+(n%10?digits[n%10]+'千':'')+'人'
  }
  const sender=u=>u.name+' · '+u.leader+'部'
+ const fateText=fate=>fate==='逃跑'?'脱逃，去向未明':fate
+ // 只查该周末能看到的残部。不以部队转运人员赴台推断主官也已赴台。
+ function retreats(a,end,id){
+   if(!a.battles.some(r=>r.red&&r.win&&!r.peaceful&&r.id===id))return []
+   return G.at(a.frame,id,false).flatMap(before=>{
+     const u=end.units[before.i]
+     if(!u.n||u.loc===id)return []
+     const where=G.visible(end,u)?'退至'+G.label(a.frame,C[u.loc].name):'撤出，去向待查'
+     return [before.leader+'率余部'+where]
+   })
+ }
+ function fateNotice(a,site){
+   const byFate=new Map()
+   for(const f of site.officers){
+     if(!byFate.has(f.fate))byFate.set(f.fate,[])
+     byFate.get(f.fate).push(a.frame.units[f.i].leader)
+   }
+   return [...byFate].map(([fate,leaders])=>leaders.join('、')+fateText(fate)+'。').join('')
+ }
+ function actionReport(a,site){
+   const place=G.label(a.frame,C[site.id].name)
+   const leaders=site.who.map(i=>a.frame.units[i].leader+'部')
+   const who=leaders.length>3?leaders.slice(0,2).join('、')+'等'+leaders.length+'部':leaders.join('、')
+   const action=a.battles.find(r=>r.red&&r.id===site.id)
+   const where=action?.win&&!action.peaceful?'攻克'+place:'在'+place+'一带作战'
+   const count=site.officers.length
+   const result=site.disarmed?'敌军退路被截，余部'+people(site.disarmed)+'放下武器。':''
+   const own=action?.ours?'我攻城部队减员'+people(action.ours)+'。':''
+   return (who||'我军')+where+'，成建制歼灭敌军'+count+'部，计约'+people(site.n)+'。'+result+own
+ }
  function week(a,end,previous){
    const v=a.frame,army=live(v),inbox=[]
    const place=id=>G.label(v,C[id].name)
@@ -29,7 +59,7 @@ const Reports=(G=>{
    function losses(r){
      const ours=r.ours?'此役我部减员'+people(r.ours)+'。':''
      if(r.ours>=8)return ours+pick(r.id,'各团正按花名册逐连清点，伤病、失联人数待分报。','请后方增派担架队，沿途各站预备热水和铺草。')
-     if(r.theirs)return ours+'据前沿估计，敌机动部队损失约'+people(r.theirs)+'。'
+     if(r.theirs)return ours+'据前沿估计，敌机动部队交战减员约'+people(r.theirs)+'。'
      return ours
    }
    function battle(r){
@@ -52,10 +82,8 @@ const Reports=(G=>{
            '城防图、印信和仓库清册分项点交。请调友军接防，准我部就地整补。'
        }else if(win){
          title=(last&&!last.red&&!last.win?'收复':'攻克')+city
-         const fates=(a.fates||[]).filter(f=>f.loc===id)
-         const confirmed=fates.length?'敌'+v.units[fates[0].i].leader+({
-           '投降':'率部投降','被俘':'已被俘','被击毙':'已被击毙','逃跑':'已逃脱'
-         }[fates[0].fate]||'部已放下武器')+'。':''
+         const site=a.annihilations?.find(b=>b.id===id)
+         const confirmed=site?'歼敌约'+people(site.n)+'。'+fateNotice(a,site):''
          const handover=hub(c)?'兵站人员正在核收仓粮，沿途粮车可向此地接运。':
            major(c)?'接防各部已分头看守电厂、水厂和仓库，等候接管。':
            pick(id,'各营正清点缴获，枪械、弹药分开造册。','先头部队已到城内，电话班正往前架线。','城内各处仓库已派人看守，所存粮秣尚待清点。')
@@ -63,7 +91,7 @@ const Reports=(G=>{
            v.siege[id]>=3?'突破守军防线，围困多时的'+city+'已告攻克。':
            ours.some(i=>v.units[i].hidden)?'由隐蔽处发起突击，现已占领'+city+'。':
            pick(id,'攻入'+city+'，城防现归我掌握。','攻克'+city+'，各营正分区接防。','已占领'+city+'，入城部队正收拢建制。')
-         body=force+march+(ours.length>1?'合力':'')+entry+confirmed+losses(r)
+         body=force+march+(ours.length>1?'合力':'')+entry+confirmed+losses(site?{...r,theirs:0}:r)
          body+=ours.map(i=>nextOrder(i,id)).find(Boolean)||(r.ours>=8?'':handover)
        }else{
          title=city+'攻坚未克'
@@ -221,6 +249,6 @@ const Reports=(G=>{
    }
    return selected
  }
- return {week}
+ return {week,fateText,fateNotice,actionReport,retreats}
 })(typeof module!=='undefined'?require('./campaign'):Game)
 if(typeof module!=='undefined')module.exports=Reports

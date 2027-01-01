@@ -105,10 +105,14 @@ const Game=((W,F,D,Infra,R)=>{
          const success=roll(s,(strong?52:78)+(a.frame.units[u.i].hidden?17:0))
          if(success){
            const loot=1+Math.floor(random(s)*3)
-           ;(a.raids??=[]).push({i:u.i,id,loot,loss:0})
+           const raid={i:u.i,id,loot,loss:0}
+           ;(a.raids??=[]).push(raid)
            a.loot+=loot;u.eq=clamp(u.eq+1);a.art+=.04
            const v=defenders[0]
-           if(v)a.enemyLoss+=lose(v,Math.min(Math.floor(u.n*.04),Math.ceil(v.n*.03)))
+           if(v){
+             a.enemyLoss+=lose(v,Math.min(Math.floor(u.n*.04),Math.ceil(v.n*.03)))
+             if(!v.n)raid.destroyed=v.i
+           }
            a.lines.push(u.leader+'部袭扰'+c.name+'，缴获 '+loot+' 点军需。')
          }else{
            const n=lose(u,Math.ceil(u.n*.019))
@@ -163,7 +167,8 @@ const Game=((W,F,D,Infra,R)=>{
      if(back!=null)v.loc=back
      else{
        const lost=lose(v,v.n);a.enemyLoss+=lost;a.integrated+=Math.floor(lost*.34)
-       a.lines.push('敌'+v.leader+'部退路被截断，余部 '+num(lost)+'人放下武器。')
+       if(T.modern(s))(a.disarmed??={})[v.i]=lost
+       else a.lines.push('敌'+v.leader+'部退路被截断，余部 '+num(lost)+'人放下武器。')
      }
    }
    for(const c of ground){
@@ -342,6 +347,13 @@ const Game=((W,F,D,Infra,R)=>{
      }
      if(T.northSecure(s))s.northSecure=true
      L.report(s,a)
+     if(a.annihilations){
+       const cities=a.annihilations.map(b=>H.label(a.frame,C[b.id].name))
+       const total=sum(a.annihilations,b=>b.n)
+       const parts=sum(a.annihilations,b=>b.officers.length)
+       a.annihilationTitle=cities.join('、')+'歼灭战 · 歼敌 '+parts+' 部，约 '+num(total)+'人'
+       a.news.unshift(a.annihilationTitle)
+     }
      L.evacuate(s,a,R,lose)
      L.replenish(s,a,R)
      if(!s.pass&&contact(a)){

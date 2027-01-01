@@ -171,7 +171,7 @@ function decision(){
  const b=dispatch
  const choices=b.choices.some(p=>chosen(p,strategic))?b.choices:[...b.choices.slice(0,2),strategic]
  const last=s.log.at(-1)
- const news=last&&(last.news[0]||telegrams(s.t-1)[0].title)
+ const news=last&&(last.events?.at(-1).title||last.annihilationTitle||last.news[0]||telegrams(s.t-1)[0].title)
  const pending=last?telegrams(s.t-1).filter((w,k)=>w.requests.length&&!replies[k]).length:0
  return `${banner(G.label(s,b.title),`<span>${b.z}</span> ${F.events.some(e=>e.t===s.t)?'战役急电':'前线来电'}`)}
  <div class="dispatch">
@@ -405,11 +405,11 @@ function ledger(){
  const v=view()
  const notices=s.log.slice(0,v.t).flatMap((a,t)=>(a.fates||[]).map(r=>{
    const u=a.frame.units[r.i]
-   return btn('report',`${portrait(u)}<div><b>${u.leader}　${place(C[r.loc],a.frame)}</b><small>${date(t+1)} · ${u.name}</small></div><b class="theirs">${r.fate}</b>${icon('right',14)}`,t,'row item')
+   return btn('report',`${portrait(u)}<div><b>${u.leader}　${place(C[r.loc],a.frame)}</b><small>${date(t+1)} · ${u.name}</small></div>${officerStatus(r)}${icon('right',14)}`,t,'row item')
  }))
  dialog('国军动向 · '+date(v.t),`${islandCard(v)}
- ${titleRow('各部主官去向',`<small>已通报 ${notices.length} 部</small>`)}
- <p class="note">仅列出本局战报已确认的去向。点选一行查看当周战报。${s.classicWeeks?'旧版周报未登记的去向不作推定。':''}</p>
+ ${titleRow('各部主官去向',btn('victoryLog','歼灭战报','','link'))}
+ <p class="note">已通报 ${notices.length} 部。点选一行查看当周战报。脱逃后去向未经证实的，记为去向未明。${s.classicWeeks?'旧版周报未登记的去向不作推定。':''}</p>
  ${notices.reverse().join('')||'<div class="summary">截至本周，尚无主官去向通报。</div>'}`)
 }
 function timeline(){
@@ -424,7 +424,7 @@ function timeline(){
  <p class="note">按首次易手的结算日记录，入关以林彪或萧劲光部首次在关内接战为准。横线表示尚无记录。点日期可查原战报。参考日期沿用《剿匪风云》战役年表。</p>`,true)
 }
 // 战时不透露远方兵力。终局才开放共用刻度的双方曲线。
-function compare(){
+function compare(first=s.t-1){
  if(!s.end)return
  const values=[...s.log.map(a=>a.frame),s].map(v=>[G.strength(v),G.strength(v,false)])
  const lead=values.findIndex(([r,b])=>r>b)
@@ -442,6 +442,7 @@ function compare(){
  <circle r="4.3" fill="#a32a20" stroke="#fff"/><circle r="4.3" fill="#234f77" stroke="#fff"/></g></svg>
  <input id="forceSlider" type="range" min="0" max="${s.t}" value="${view().t}" aria-label="双方兵力统计周次">
  <p class="note">${lead>=0?'我军兵力于 '+date(lead)+' 首次超过国军。':'截至战局结束，我军兵力未超过国军。'}拖动滑条查看每周结算后的实数，赴台人员另计。</p>
+ ${victoryLink(s.t-1,first)}
  <div class="buttons">${lead>=0?btn('lead','首次反超',lead,'secondary'):''}${btn('forceMap','本周地图','','secondary')}${btn('forceReport','当周战报','','primary')}</div>`,true)
  const slider=$('#forceSlider')
  function show(t){
@@ -568,6 +569,51 @@ function wireSheet(t){
      ${canReply(t)?`<small>${replies[j+1]?'已批复':w.requests.length?'可批复':''}</small>`:''}${icon('down',15)}</summary>${body(w,j+1)}</details>`).join('')}
  </section>`
 }
+function officerStatus(r){
+ const escaped=r.fate==='逃跑'
+ return `<span class="fateTag${escaped?' escaped':''}">${escaped?'脱逃<small>去向未明</small>':esc(r.fate)}</span>`
+}
+function victoryLink(t,first=t){
+ if(first<t&&s.log.slice(first,t).some(a=>a.annihilations)){
+   const sites=s.log.slice(first,t+1).flatMap(a=>a.annihilations||[])
+   return btn('victoryLog',`${icon('star',18)}<div><b>本次推演 · 歼灭战 ${sites.length} 场</b><small>共歼敌约 ${num(G.sum(sites,b=>b.n))}人，查看各战主官去向</small></div>${icon('right',15)}`,first,'recap victoryLink')
+ }
+ const a=s.log[t]
+ if(!a?.annihilations)return ''
+ return btn('report',`${icon('star',18)}<div><b>${a.annihilationTitle}</b><small>查看歼灭战报与敌军主官去向</small></div>${icon('right',15)}`,t,'recap victoryLink')
+}
+function victoryLog(first=0){
+ const v=view(),rows=s.log.slice(first,v.t).flatMap((a,j)=>
+   (a.annihilations||[]).map(b=>({a,b,t:first+j}))).reverse()
+ const total=G.sum(rows,x=>x.b.n),parts=G.sum(rows,x=>x.b.officers.length)
+ dialog('歼灭战报 · '+date(v.t),`
+   <div class="summary"><b>共 ${rows.length} 战　歼敌 ${parts} 部　约 ${num(total)}人</b>
+   <small>按当周成建制被歼的敌军统计。和平改编另记于国军动向。</small></div>
+   ${rows.map(({a,b,t})=>btn('report',`<div><b>${place(C[b.id],a.frame)}歼灭战</b>　${date(t+1)}
+     <small>${Reports.fateNotice(a,b)}</small></div><b class="ours">${num(b.n)}</b>${icon('right',14)}`,a.annihilations.length>1?t+'|'+b.id:t,'item')).join('')||'<p class="note">截至本周，尚无成建制歼敌的战报。</p>'}
+   <div class="buttons">${btn('ledger','国军动向','','secondary')}${btn('close','阅毕','','primary')}</div>`,true)
+}
+function victorySheet(t){
+ const a=s.log[t],v=a.frame
+ if(!a.annihilations)return ''
+ const sections=a.annihilations.map(b=>{
+   const soldiers=b.n-b.disarmed
+   return `<section class="victory" data-site="${b.id}">
+     <div class="victoryHeading"><b>${place(C[b.id],v)}前线</b>
+       ${btn('wireMap',icon('pin',14)+'周末地图',t+'|'+b.id,'wireMap')}</div>
+     <div class="victoryText">${Reports.actionReport(a,b)}</div>
+     <div class="tally"><div>歼敌合计<b>${num(b.n)}人</b></div>
+       <div>交战减员<b>${num(soldiers)}人</b></div>
+       <div>放下武器<b>${num(b.disarmed)}人</b></div></div>
+     <div class="fateHeader"><strong>敌军主官去向</strong><small>本局战果 · ${b.officers.length} 部</small></div>
+     ${b.officers.map(r=>{
+       const u=v.units[r.i]
+       return `<div class="row officerRow">${portrait(u)}<div><b>${u.leader}</b><small>${u.name} · 约 ${num(r.n)}人</small></div>${officerStatus(r)}</div>`
+     }).join('')}
+   </section>`
+ }).join('')
+ return sections+`<div class="victoryNav">${btn('victoryLog','历次歼灭战','','link')}${btn('seeWires',canReply(t)?'查看来电并批复':'查看当周来电','','link')}</div>`
+}
 function archive(){
  const v=view()
  return `<div class="pad">${titleRow('战局回看',btn('growth',icon('chart')+'实力变化','','link'))}
@@ -576,18 +622,21 @@ function archive(){
  <div class="buttons mini">${btn('preview','第一周',0,'',!v.t)}${btn('preview','上一周',v.t-1,'',!v.t)}${btn('preview','下一周',v.t+1,'',v===s)}${btn('now','当前','','',v===s)}</div></div>
  ${numbers(v)}
  <div class="buttons mini">${btn('eventLog','重大事件')}${btn('timeline','战役对照')}${btn('ledger','国军动向')}${s.end?btn('compare','双方兵力'):''}</div>
- ${titleRow('历周战报',btn('milestones','大事记','','link'))}
- ${s.log.length?s.log.map((a,t)=>btn('report',`<div><b>第 ${t+1} 周 · ${a.events?.at(-1).title||telegrams(t)[0].title}</b><small>${date(t+1)}　${policyName(a.p,a.frame)}　${a.news.length?'★ 要报':''}</small></div><b class="${a.taken.length<a.lost.length?'neg':'positive'}">${delta(a.taken.length-a.lost.length)} 城</b>${icon('right',15)}`,t,'item')).reverse().join(''):'<p class="note">签发第一道军令后，周报和周初地图会保存在这里。</p>'}</div>`
+ ${titleRow('历周战报',btn('victoryLog','歼灭战报','','link')+btn('milestones','大事记','','link'))}
+ ${s.log.length?s.log.map((a,t)=>btn('report',`<div><b>第 ${t+1} 周 · ${a.events?.at(-1).title||a.annihilationTitle?.split(' · ')[0]||telegrams(t)[0].title}</b><small>${date(t+1)}　${policyName(a.p,a.frame)}　${a.annihilations?'★ 歼敌 '+num(G.sum(a.annihilations,b=>b.n)):a.news.length?'★ 要报':''}</small></div><b class="${a.taken.length<a.lost.length?'neg':'positive'}">${delta(a.taken.length-a.lost.length)} 城</b>${icon('right',15)}`,t,'item')).reverse().join(''):'<p class="note">签发第一道军令后，周报和周初地图会保存在这里。</p>'}</div>`
 }
-function report(t,focus){
+function report(t,focus,siteId){
  const a=s.log[t],v=a.frame,end=G.frame(s,t+1)
  const units=G.live(v)
- dialog(`第 ${t+1} 周 · 战报`,`${banner(telegrams(t)[0].title,date(t)+' — '+date(t+1),F.phase(t))}
+ const heading=a.annihilations?(a.annihilations.length===1?place(C[a.annihilations[0].id],v)+'歼灭战':'多地歼灭战'):telegrams(t)[0].title
+ dialog(`第 ${t+1} 周 · ${a.annihilations?'歼灭战报':'战报'}`,`${banner(heading,date(t)+' — '+date(t+1),F.phase(t))}
  <div class="report">
+ ${victorySheet(t)}
+ ${a.annihilations?titleRow(telegrams(t)[0].title):''}
  ${wireSheet(t)}
  ${a.replies?titleRow('本周签发的批复')+Object.values(a.replies).map(text=>`<p class="redInk">${esc(text)}</p>`).join(''):''}
  ${a.events?.length?btn('bulletin',icon('star',18)+`<span>${a.events.map(e=>e.title).reverse().join(' · ')}</span>`+icon('right',14),t,'recap bulletinLink'):''}
- ${a.news.filter(n=>!a.events?.some(e=>e.title===n)).map(n=>`<div class="headline">${n}</div>`).join('')}
+ ${a.news.filter(n=>n!==a.annihilationTitle&&!a.events?.some(e=>e.title===n)).map(n=>`<div class="headline">${n}</div>`).join('')}
  ${titleRow(a.p.z+' · '+policyName(a.p,v),`<small>点名 ${Object.keys(a.manual).length} 部</small>`)}
  <div class="summary">
  <div>解放　${names(a.taken,v)||'无'}　</div><div>失守　${names(a.lost,v)||'无'}</div>
@@ -599,17 +648,23 @@ function report(t,focus){
  ${titleRow('接战记录')}
  ${a.battles.map(r=>{
    const text=r.red?r.peaceful?'和平解放':r.win?'攻克':'强攻未克':r.win?'守住':'失守'
+   const site=a.annihilations?.find(b=>b.id===r.id)
+   const moved=Reports.retreats(a,end,r.id)
+   const peaceful=(a.fates||[]).filter(f=>f.loc===r.id&&f.fate==='和平改编')
+   const officers=peaceful.length?peaceful.map(f=>v.units[f.i].leader).join('、')+'接受和平改编。':moved.length?moved.join('，')+'。':''
    const detail=r.peaceful?'守军接受改编'+(r.theirs?'　交接约 '+num(r.theirs)+'人':''):
      '战前胜算 '+r.chance+'%　'+(r.red||r.defenders.length?'我军减员 '+num(r.ours):'地方部队守备')+
-     (r.theirs?'　敌机动部队约损失 '+num(r.theirs):'')
+     (site?'　成建制歼敌约 '+num(site.n)+'人':r.theirs?'　敌机动部队约损失 '+num(r.theirs):'')
    return `<div class="combat"><b class="${r.win?'positive':'neg'}">${text} · ${place(C[r.id],v)}</b>　${r.who.map(i=>v.units[i].leader).join('、')}${r.red?'部':'部来攻'}
-   <small>${r.wall?'大城市　':''}${r.large?'大兵团　':''}${detail}</small></div>`}).join('')||'<p class="note">本周无城市攻防战。</p>'}
+   <small>${r.wall?'大城市　':''}${r.large?'大兵团　':''}${detail}</small>${officers?'<small class="theirs">'+officers+'</small>':''}</div>`}).join('')||'<p class="note">本周无城市攻防战。</p>'}
  ${a.levies?.length?`<p>侦察获悉国军在 ${a.levies.length} 处补入新兵，${s.end?'共 '+num(G.sum(a.levies,x=>x.n))+'人。':'尚未完成训练。'}</p>`:''}
  ${a.lines.map(m=>`<p>${G.label(v,m)}</p>`).join('')}
  ${a.works?`<p>本周设施新增受损 ${a.works.damaged.length} 城，修复中 ${a.works.repaired} 城。</p>`:''}
  <details><summary>各部行动与实有兵力</summary>${units.map(u=>`<div class="line"><b>${u.leader}</b><span>${a.manual[u.i]?'★ ':''}${friendly(a.orders[u.i],v)}</span><small>${num(u.n)} → ${num(end.units[u.i].n)}</small></div>`).join('')}</details>
  <div class="buttons">${btn('preview','周初地图',t,'secondary')}${btn('preview','周末地图',t+1,'secondary')}${btn('rewind',icon('rewind',15)+'回到周初',t,'primary')}</div>
  </div>`,true)
+ if(siteId!=null)modal.querySelector('[data-site="'+siteId+'"]')?.scrollIntoView({block:'start'})
+ if(focus===0&&a.annihilations)modal.querySelector('.wires').scrollIntoView({block:'start'})
  if(focus>0){
    const row=modal.querySelector('[data-wire="'+focus+'"]')
    row.open=true;row.scrollIntoView({block:'nearest'})
@@ -643,14 +698,14 @@ function eventLog(){
    btn('bulletin',`<div><small>${e.date}　${e.after?'史实后记':e.from}</small><b>${e.title}</b></div>${icon('right',16)}`,t,'item bulletinLink'+(e.id==='founding'?' special':''))))
  dialog('重大事件 · '+date(v.t),rows.reverse().join('')||'<p class="note">解放北平、南京等城市和筹建新中国的重大事件，将依本局进度逐一记入。</p>')
 }
-function bulletin(t){
+function bulletin(t,first=t){
  const a=s.log[t]
  if(!a?.events?.length)return
  const v=G.frame(s,t+1),main=moment(a)||a.events.at(-1),found=main.id==='founding'
  const heading=main.after?'史实后记':main.from
  const notes=e=>`<p>${e.body}</p>${e.delayed?`<small>参考日期 ${e.day}，本局随战况顺延。</small>`:''}`
  const more=a.events.filter(e=>e!==main)
- const another=a.news.filter(m=>!a.events.some(e=>e.title===m))
+ const another=a.news.filter(m=>m!==a.annihilationTitle&&!a.events.some(e=>e.title===m))
  dialog(found?'中央军委 · 建国号外':'中央军委 · 重大事件',`
  <div class="edition ${found?'inauguration':''}">
  <div class="dateline">${heading}　◆　${main.date}</div><h2>${main.title}</h2>${found?gate():''}</div>
@@ -658,6 +713,7 @@ function bulletin(t){
  <div class="summary editionStats"><b>第 ${t+1} 周</b><span>解放 ${G.count(v)} 城</span><span>我军 ${num(G.strength(v))}人</span></div>
  ${found&&!v.end?`<p class="note">毛主席，军委仍在接收前线战报。大陆战局尚有 ${G.total-G.count(v)} 座据点，下一周可继续指挥。</p>`:''}
  ${more.map(e=>`<div class="dispatchText related"><b>${e.date}　${e.title}</b>${notes(e)}</div>`).join('')}
+ ${victoryLink(t,first)}
  ${another.length?`<p class="note">${another.join('　·　')}</p>`:''}
  ${a.signals.map(([i,m])=>`<div class="line"><b>${a.frame.units[i].leader}部</b><span>${m}</span></div>`).join('')}
  <div class="buttons">${btn('report','当周战报',t,'secondary')}${btn('preview','周末地图',t+1,'secondary')}${s.end&&t+1===s.t?btn('compare','终局回顾','','primary'):btn('close','阅毕','','primary')}</div>`,true)
@@ -731,10 +787,12 @@ function run(n){
  const saved=save('auto',G.record(s))
  tab=0;reset();render()
  if(!saved)return
- if(moment(a)||n===1&&a.events?.length&&!s.end&&s.t!==G.limit){bulletin(s.t-1);return}
- if(s.end){compare();return}
+ if(moment(a)||n===1&&a.events?.length&&!s.end&&s.t!==G.limit){bulletin(s.t-1,first);return}
+ if(n===1&&a.annihilations&&s.t!==G.limit){report(s.t-1);return}
+ if(s.end){compare(first);return}
  if(s.t===G.limit){
    dialog('一九四九年岁末总结',`${banner('岁末战局',date(s.t))}${numbers(s)}
+   ${victoryLink(s.t-1,first)}
    <p class="note">战局依照实际作战结果保留。尚有 ${G.total-G.count(s)} 座大陆据点，可以继续指挥。</p>
    <div class="buttons">${btn('growth','查看发展曲线','','secondary')}${btn('close','继续指挥','','primary')}</div>`)
  }else if(n>1){
@@ -789,6 +847,7 @@ function help(){
  <h3>国军战损与补充</h3><p>士气和装备严重不足的国军会失去主动进攻能力，即使守住据点也可能溃散。后期国军可就近征补，新兵初期只发挥三分之一战力。沿海转运会减少敌军在大陆的兵力。</p>
  <h3>战报批复</h3><p>在最新战报中展开来电，点「主席批复」。可派可达部队驰援、安排原部轮休，或点「另拟军令」逐行下令。「暂缓所请」保留原部署。多封电报可分别批复，核对无误后随全军一起签发。</p>
  <p>签发前可在原电下撤回批复，恢复该批复替换的军令。直接改令会取消与新令冲突的批复标记。历周战报只供查阅。</p>
+ <h3>歼灭战报</h3><p>有番号的敌军被成建制歼灭时，军委按地点通报交战减员、放下武器的人数和各部主官去向。点「战局档案 → 歼灭战报」逐场查阅。和平改编另记，率余部撤走的主官可查当周接战记录。</p>
  <h3>战局档案</h3><p>点「上周战报」或「历周战报」阅读军委收电。点标题展开其余来电，点地名查看当周末的地图。电文根据本局推演拟写，人物、战果及前线细节仅供游戏体验。</p>
  <p>拖动滑条回看每周初的地图。「战役对照」比较参考日期和本局战报。「国军动向」记录主官去向与赴台人员。终局开放双方兵力曲线，可定位我军首次超过国军的周次。快速回档前会保存当前进度，可在系统菜单切回。兵力和各项概率均为兵棋设定。</p>
  </div>`,true)
@@ -869,8 +928,13 @@ function act(a,k){
    case 'compare':compare();break
    case 'timeline':timeline();break
    case 'ledger':ledger();break
+   case 'victoryLog':victoryLog(i);break
+   case 'seeWires':modal.querySelector('.wires').scrollIntoView({block:'start'});break
    case 'island':island();break
-   case 'report':report(i);break
+   case 'report':{
+     const [t,id]=k.split('|').map(Number)
+     report(t,undefined,id);break
+   }
    case 'reply':openReply(i);break
    case 'replyMode':showReplyMode(k);break
    case 'backReport':report(s.t-1,i);break

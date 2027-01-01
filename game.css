@@ -290,6 +290,27 @@ textarea{width:100%;resize:vertical;display:block;margin-bottom:8px}
 #replyPreview small{font-size:13px}
 .replyWarning{color:#963a20}
 .recap .replyCount{white-space:nowrap;font-size:12px;color:#953325}
+.victory{border-block:3px double #ae6b43;padding:9px 0 3px}
+.victory+.victory{border-top:0;margin-top:8px}
+.victoryHeading,.victoryNav,.fateHeader{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.victoryHeading b{color:var(--red);font:700 21px/1.5 var(--kai);letter-spacing:2px}
+.victoryText{font:16px/1.8 var(--song);text-indent:2em;margin:4px 0 11px}
+.tally{display:grid;grid-template-columns:repeat(3,1fr);background:#fffaf24d;border:1px solid var(--line);padding:9px 0}
+.tally div{text-align:center;color:#705238;font-size:13px;border-left:1px solid var(--line)}
+.tally div:first-child{border:0}
+.tally b{display:block;color:var(--ink);font:700 clamp(16px,4.7vw,21px)/1.45 Georgia,var(--song)}
+.tally div:first-child b{color:var(--red)}
+.fateHeader{margin:14px 0 3px;color:#264867}
+.fateHeader strong{font:700 18px/1.5 var(--kai);letter-spacing:1px}
+.officerRow{border-top:1px solid var(--line);padding:9px 2px}
+.officerRow .portrait{width:44px;height:47px}
+.officerRow b{font:700 18px/1.45 var(--kai)}
+.fateTag{text-align:center;border:1px solid currentColor;color:#2d4d69;letter-spacing:1px;font:700 15px/1.5 var(--song);padding:2px 6px;border-radius:2px}
+.fateTag.escaped{color:#775b38;letter-spacing:0;border-color:transparent;padding-inline:0}
+.fateTag small{font:12px/1.4 'Microsoft YaHei',sans-serif}
+.victoryNav{padding:10px 0 3px}
+.recap.victoryLink{border:1px solid var(--line);color:var(--red);margin:13px 0 0}
+.victoryLink small{display:block}
 details{margin-top:13px}
 summary{font-weight:bold;cursor:pointer;color:var(--red)}
 @media(min-height:960px) and (min-width:1200px){
