@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>解放战争之解放全中国 · 中央军委兵棋</title>
+  <link rel="stylesheet" href="game.css">
+</head>
+<body>
+<header>
+  <div id="brand"><svg id="crest" width="54" height="54" viewBox="-32 -32 64 64" aria-hidden="true"></svg><strong>解放全中国</strong><small>兵棋</small></div>
+  <div id="time"></div>
+  <div id="resources"></div>
+  <div id="chair"><small>中央军委</small><strong>毛主席</strong></div>
+  <div id="tools">
+    <button data-a="help" title="玩法说明" aria-label="玩法说明"></button>
+    <button data-a="menu" title="系统菜单与存档" aria-label="系统菜单与存档"></button>
+  </div>
+</header>
+<main>
+  <section id="board" aria-label="战略地图">
+    <canvas id="map" aria-label="战局地图，拖动平移，滚轮缩放，点击城点或军旗查看详情"></canvas>
+    <div id="nav" class="metal"><button data-a="region"></button><button data-a="layers"></button></div>
+    <div id="popup" class="metal" hidden></div>
+    <svg id="compass" viewBox="-50 -64 100 118">
+      <circle r="33" fill="none" stroke="currentColor"/><circle r="30" fill="none" stroke="currentColor" stroke-dasharray="1 3"/>
+      <text y="-46" text-anchor="middle" fill="currentColor" font-size="15" font-weight="bold">北</text>
+    </svg>
+    <div id="legend">
+      <span class="red">解放军</span><span class="blue">国军</span>
+      <span id="hideKey" hidden>隐蔽</span>
+      <span id="ringKey" hidden>围城</span>
+      <span id="worksKey" hidden><i>完好</i><i>轻损</i><i>中损</i><i>重损</i></span>
+      <b id="floodKey" hidden><strong>≈</strong> 黄泛区</b>
+      <b id="riskKey" hidden>⚠ 强攻不利</b><div id="worksCount" hidden></div>
+    </div>
+    <div id="unit" class="metal" hidden></div>
+    <div id="zoom" class="metal">
+      <button data-a="plus" aria-label="放大" title="放大"></button>
+      <button data-a="minus" aria-label="缩小" title="缩小"></button>
+      <button data-a="home" aria-label="重置视野" title="重置视野"></button>
+    </div>
+    <button id="now" class="primary" data-a="now" hidden>返回当前战局</button>
+  </section>
+  <aside>
+    <nav></nav>
+    <section id="panel"></section>
+    <footer></footer>
+  </aside>
+</main>
+<dialog id="modal"></dialog>
+<div role="status" id="toast" hidden></div>
+<script src="world.js"></script><script src="facilities.js"></script><script src="designations.js"></script>
+<script src="fronts.js"></script><script src="theater.js"></script><script src="latewar.js"></script>
+<script src="chronicle.js"></script><script src="rules.js"></script><script src="campaign.js"></script>
+<script src="intent.js"></script><script src="map.js"></script><script src="ui.js"></script>
+</body>
+</html>
