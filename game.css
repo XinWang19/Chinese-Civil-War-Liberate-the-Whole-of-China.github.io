@@ -270,6 +270,26 @@ textarea{width:100%;resize:vertical;display:block;margin-bottom:8px}
 .wire summary svg{margin-left:auto;color:var(--seal)}
 .wire[open] summary svg{transform:rotate(180deg)}
 .wire[open] .wireBody{margin-top:0}
+.wire summary small{color:#93402e;font-size:12px;margin-left:auto;white-space:nowrap}
+.wire summary small+svg{margin-left:0}
+.answerRow,.annotation>div:not(.redInk){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.answerRow{padding:1px 0 11px}
+.answerRow small{flex:1;line-height:1.75;color:#805b39}
+.replyBtn{background:#9e3024;color:#fff4d7;border:1px solid #73241b;box-shadow:inset 0 0 0 2px #eebe866b;border-radius:3px;padding:7px 12px;font-size:14px;font-weight:bold}
+.replyBtn:hover{background:#b0422d;color:white}
+.annotation{background:#af352009;border-left:3px solid #a0372a;padding:9px 12px;margin:10px 0;color:var(--red);font-size:14px}
+.redInk{font:700 18px/1.65 var(--kai);white-space:pre-line;overflow-wrap:anywhere;letter-spacing:.5px;color:#962b22}
+.annotation .redInk:not(:only-child){margin-block:5px}
+.received{background:#fffaf24d;border:1px solid var(--line);padding:11px 14px;font:16px/1.75 var(--song)}
+.received h3{margin:2px 0 5px;color:#503b24;font:700 20px/1.5 var(--kai)}
+.replyActions{margin-block:10px}
+.replyActions button{font-size:14px;padding:7px 10px}
+.replyActions button[aria-pressed=true]{background:#923226;color:#fff5da;border-color:#712017}
+#replyText{height:88px;font-size:14px}
+.replyLine,.replyWarning,#replyPreview small{display:block;font-size:14px;line-height:1.7;margin-top:5px;overflow-wrap:anywhere}
+#replyPreview small{font-size:13px}
+.replyWarning{color:#963a20}
+.recap .replyCount{white-space:nowrap;font-size:12px;color:#953325}
 details{margin-top:13px}
 summary{font-weight:bold;cursor:pointer;color:var(--red)}
 @media(min-height:960px) and (min-width:1200px){

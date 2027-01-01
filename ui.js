@@ -62,20 +62,38 @@ function toast(m){
 function read(k){
  try{const item=localStorage.getItem(prefix+k);return item?JSON.parse(item):null}catch{return null}
 }
-function save(k,data=G.record(s)){
+const loadedDesks=new WeakMap()
+function loadGame(data){
+ const game=G.restore(data)
+ if(Replies.validDesk(game,data.desk))loadedDesks.set(game,data.desk)
+ return game
+}
+const desk=()=>({p:strategic,manual,replies})
+function progress(game=s,orders=desk()){
+ const data=G.record(game)
+ if(orders&&Object.keys(orders.replies).length)data.desk=orders
+ return data
+}
+function save(k,data=progress()){
  try{localStorage.setItem(prefix+k,JSON.stringify(data));return true}
  catch{toast('浏览器无法保存，请在系统菜单导出进度。');return false}
 }
 function previous(){
- try{const data=read('auto');if(data)return G.restore(data)}catch{ /* 不兼容的旧进度留在原栏位，等下一次签发再保存 */ }
+ try{const data=read('auto');if(data)return loadGame(data)}catch{ /* 不兼容的旧进度留在原栏位，等下一次签发再保存 */ }
  return G.start()
 }
 let s=previous(),tab=0,layer='战局',area='全局',timer,historyWeek=null,rosterRed=true
 let selected=null,city=null,strategic,manual={},draft,dispatch,writing='',editUnit=null,editAct,editTarget
+let replies={},savedDesk='',replyIndex,replyChoices,replyMode
 const view=()=>historyWeek==null?s:G.frame(s,historyWeek)
 const map=makeMap($('#map'),view,pick)
 function reset(){
  historyWeek=null;manual=G.continuing(s);writing='';dispatch=G.brief(s);strategic=dispatch.choices[0]
+ replies={};savedDesk=''
+ if(loadedDesks.has(s)){
+   setDesk(loadedDesks.get(s));loadedDesks.delete(s)
+   savedDesk=JSON.stringify(desk())
+ }
  if(!s.t&&innerWidth>1150){selected=20;city=s.units[20].loc}
  else{selected=null;city=null}
  map.select(city)
@@ -154,10 +172,11 @@ function decision(){
  const choices=b.choices.some(p=>chosen(p,strategic))?b.choices:[...b.choices.slice(0,2),strategic]
  const last=s.log.at(-1)
  const news=last&&(last.news[0]||telegrams(s.t-1)[0].title)
+ const pending=last?telegrams(s.t-1).filter((w,k)=>w.requests.length&&!replies[k]).length:0
  return `${banner(G.label(s,b.title),`<span>${b.z}</span> ${F.events.some(e=>e.t===s.t)?'战役急电':'前线来电'}`)}
  <div class="dispatch">
  <div class="message">${G.label(s,b.body)}</div>
- ${last?btn(last.events?.length?'bulletin':'report',`<span>上周${last.events?.length?'要报':'战报'}</span><div>${news}</div>${icon('right',16)}`,s.t-1,'recap'):''}
+ ${last?btn(last.events?.length?'bulletin':'report',`<span>上周${last.events?.length?'要报':'战报'}</span><div>${news}</div>${pending?`<small class="replyCount">${pending} 封可批</small>`:''}${icon('right',16)}`,s.t-1,'recap'):''}
  ${titleRow('战略方针',btn('strategy',icon('tune',16)+'自定方针','','link'))}
  <div class="choices">${choices.map((p,i)=>{
    const [label,desc]=F.policies[p.act],on=chosen(p,strategic),no=G.checkStrategy(s,p)
@@ -449,16 +468,104 @@ function telegrams(t){
  if(!postbag.has(a))postbag.set(a,Reports.week(a,G.frame(s,t+1),s.log[t-1]))
  return postbag.get(a)
 }
+function setDesk(d){
+ strategic=d.p;manual=d.manual;replies=d.replies
+}
+const canReply=t=>t===s.t-1&&historyWeek==null&&!s.end
+function replyLink(t,w,k){
+ const active=canReply(t)
+ const signed=s.log[t+1]?.replies?.[k]
+ const entry=active?replies[k]:null
+ if(signed||entry)return `<div class="annotation">
+   <div><b>主席批复</b><small>第 ${t+2} 周 · ${signed?'已签发':'待签发'}</small></div>
+   <div class="redInk">${esc(signed||entry.comment)}</div>
+   ${entry?`<div>${btn('retractReply','撤回批复',k,'link')}${btn('overview','核对并签发'+icon('right',14),'','link')}</div>`:''}</div>`
+ if(!active)return ''
+ const label=w.requests.length?'主席批复':'就此下令'
+ const quick={rest:'休整',aid:'增援',guard:'坚守',siege:'围城',hide:'隐蔽',move:'转移',guns:'炮兵',supply:'支前',strike:'进攻'}
+ return `<div class="answerRow">
+   <small>${w.requests.map(a=>quick[a]).join(' · ')||'可亲拟军令'}</small>
+   ${btn('reply',icon('pen',15)+label,k,'replyBtn')}</div>`
+}
+function openReply(k){
+ if(!canReply(s.t-1)||replies[k])return
+ const w=telegrams(s.t-1)[k]
+ if(!w)return
+ replyIndex=k
+ replyChoices=Replies.choices(s,w,manual)
+ const first=replyChoices.find(m=>!m.reason)
+ dialog('毛主席 · 批复军令',`<div class="received">
+   <small>第 ${s.t} 周来电　${esc(w.from)}</small><h3>${esc(w.title)}</h3>
+   <div>${esc(w.body)}</div></div>
+   ${titleRow('批复意见',`<small>第 ${s.t+1} 周部署</small>`)}
+   <div class="chips replyActions">${replyChoices.map(m=>btn('replyMode',m.label,m.key)).join('')}</div>
+   <div id="replyOptions"></div><div id="replyPreview" aria-live="polite"></div>
+   <div class="buttons">${btn('backReport','返回战报',k,'secondary')}${btn('issueReply','批复并下令','','primary')}</div>`,true)
+ showReplyMode(first.key)
+}
+function showReplyMode(key){
+ replyMode=replyChoices.find(m=>m.key===key)
+ for(const el of modal.querySelectorAll('[data-a=replyMode]'))el.setAttribute('aria-pressed',el.dataset.id===key)
+ const select=['aid','relieve','move'].includes(key)
+ $('#replyOptions').innerHTML=key==='custom'?`<textarea id="replyText" maxlength="600" placeholder="每行一令&#10;林彪休整&#10;萧劲光增援吉林" aria-label="亲拟批复军令"></textarea>`:
+   select&&replyMode.plans.length?`<label class="picker">${key==='move'?'调动':'援军'}<select id="replyPlan">
+   ${replyMode.plans.map((o,i)=>`<option value="${i}">${esc(o.label)}</option>`).join('')}</select></label>`:''
+ $('[data-a=issueReply]').textContent=key==='defer'?'批复暂缓':'批复并下令'
+ previewReply()
+}
+function previewReply(){
+ const submit=$('[data-a=issueReply]'),box=$('#replyPreview')
+ submit.disabled=true
+ try{
+   if(replyMode.reason)throw Error(replyMode.reason)
+   const proposal=replyMode.key==='custom'?Replies.custom(s,$('#replyText').value,strategic):replyMode.plans[Number($('#replyPlan')?.value||0)]
+   const next=Replies.issue(s,desk(),replyIndex,proposal)
+   const b=G.plan(s,next.p,next.manual),lines=[],warnings=[]
+   if(proposal.p){
+     lines.push(proposal.p.z+' · '+policyName(proposal.p,s)+'　'+cost(proposal.p)+' 军需')
+     if(!chosen(strategic,proposal.p))warnings.push('全军方针将由「'+strategic.z+' · '+policyName(strategic,s)+'」改为「'+proposal.p.z+' · '+policyName(proposal.p,s)+'」。')
+   }
+   for(const [i,o] of Object.entries(proposal.orders)){
+     const u=s.units[i],action=b.orders[i],old=manual[i]
+     let info=u.leader+'部 · '+location(u,s)+'　'+friendly(o,s)
+     if(o.act==='advance')info+='，本周'+friendly(action,s)
+     if(action.act==='strike')info+='　预计胜算 '+b.battles[action.target].chance+'%'
+     if(action.act==='rest')info+='　疲劳 '+u.fat+' → '+Math.max(0,u.fat-(G.directive(u,next.p)==='train'?53:38))+'（接敌前）'
+     if(action.act==='hide')info+=u.hidden?'　保持隐蔽':'　预计隐蔽 '+G.hideChance(s,u,action)+'%'
+     if(old&&!Replies.equal(o,old))warnings.push('将替换'+u.leader+'部原令「'+friendly(old,s)+'」'+(old.act==='advance'?'，停止原持续令。':'。'))
+     if(u.hidden&&!['hide','move','infiltrate'].includes(action.act))warnings.push(u.leader+'部执行本令将解除隐蔽。')
+     lines.push(info)
+   }
+   box.innerHTML=`<div class="annotation"><div class="redInk">${esc(proposal.comment)}</div></div>
+     ${lines.map(l=>`<div class="replyLine">${esc(l)}</div>`).join('')}
+     ${proposal.hint?`<small>${esc(proposal.hint)}</small>`:''}
+     ${warnings.map(l=>`<div class="replyWarning">${esc(l)}</div>`).join('')}
+     <small>${lines.length?'列入本周部署，随全军签发执行。可在签发前撤回。':'保留当前方针和部队军令。'}</small>`
+   submit.disabled=false
+   return next
+ }catch(e){box.innerHTML=`<div class="replyWarning">${esc(e.message)}</div>`}
+}
+function issueReply(){
+ if(!canReply(s.t-1)||replies[replyIndex])return
+ const next=previewReply()
+ if(!next)return
+ setDesk(next);render(true);report(s.t-1,replyIndex)
+}
+function retractReply(k){
+ if(!canReply(s.t-1)||!replies[k])return
+ setDesk(Replies.withdraw(s,desk(),k));render(true);report(s.t-1,k)
+}
 function wireSheet(t){
  const wires=telegrams(t),v=s.log[t].frame
- const body=w=>`<div class="wireBody">${esc(w.body)}</div>
+ const body=(w,k)=>`<div class="wireBody">${esc(w.body)}</div>
    <div class="wireSign">${w.id==null?'':btn('wireMap',icon('pin',14)+place(C[w.id],v),t+'|'+w.id,'wireMap')}
-   <b>${esc(w.from)}</b></div>`
+   <b>${esc(w.from)}</b></div>${replyLink(t,w,k)}`
  const tag=w=>`<span class="wireTag${w.kind==='急电'?' urgent':''}">${w.kind}</span>`
  return `<section class="wires" aria-label="军委收电">
    <div class="wireHead">${tag(wires[0])}<h3>中央军委收电</h3><small>第 ${String(t+1).padStart(3,'0')} 期 · 本局拟电</small></div>
-   ${body(wires[0])}
-   ${wires.slice(1).map(w=>`<details class="wire"><summary>${tag(w)}<strong>${esc(w.title)}</strong>${icon('down',15)}</summary>${body(w)}</details>`).join('')}
+   ${body(wires[0],0)}
+   ${wires.slice(1).map((w,j)=>`<details class="wire" data-wire="${j+1}"><summary>${tag(w)}<strong>${esc(w.title)}</strong>
+     ${canReply(t)?`<small>${replies[j+1]?'已批复':w.requests.length?'可批复':''}</small>`:''}${icon('down',15)}</summary>${body(w,j+1)}</details>`).join('')}
  </section>`
 }
 function archive(){
@@ -472,12 +579,13 @@ function archive(){
  ${titleRow('历周战报',btn('milestones','大事记','','link'))}
  ${s.log.length?s.log.map((a,t)=>btn('report',`<div><b>第 ${t+1} 周 · ${a.events?.at(-1).title||telegrams(t)[0].title}</b><small>${date(t+1)}　${policyName(a.p,a.frame)}　${a.news.length?'★ 要报':''}</small></div><b class="${a.taken.length<a.lost.length?'neg':'positive'}">${delta(a.taken.length-a.lost.length)} 城</b>${icon('right',15)}`,t,'item')).reverse().join(''):'<p class="note">签发第一道军令后，周报和周初地图会保存在这里。</p>'}</div>`
 }
-function report(t){
+function report(t,focus){
  const a=s.log[t],v=a.frame,end=G.frame(s,t+1)
  const units=G.live(v)
  dialog(`第 ${t+1} 周 · 战报`,`${banner(telegrams(t)[0].title,date(t)+' — '+date(t+1),F.phase(t))}
  <div class="report">
  ${wireSheet(t)}
+ ${a.replies?titleRow('本周签发的批复')+Object.values(a.replies).map(text=>`<p class="redInk">${esc(text)}</p>`).join(''):''}
  ${a.events?.length?btn('bulletin',icon('star',18)+`<span>${a.events.map(e=>e.title).reverse().join(' · ')}</span>`+icon('right',14),t,'recap bulletinLink'):''}
  ${a.news.filter(n=>!a.events?.some(e=>e.title===n)).map(n=>`<div class="headline">${n}</div>`).join('')}
  ${titleRow(a.p.z+' · '+policyName(a.p,v),`<small>点名 ${Object.keys(a.manual).length} 部</small>`)}
@@ -502,6 +610,10 @@ function report(t){
  <details><summary>各部行动与实有兵力</summary>${units.map(u=>`<div class="line"><b>${u.leader}</b><span>${a.manual[u.i]?'★ ':''}${friendly(a.orders[u.i],v)}</span><small>${num(u.n)} → ${num(end.units[u.i].n)}</small></div>`).join('')}</details>
  <div class="buttons">${btn('preview','周初地图',t,'secondary')}${btn('preview','周末地图',t+1,'secondary')}${btn('rewind',icon('rewind',15)+'回到周初',t,'primary')}</div>
  </div>`,true)
+ if(focus>0){
+   const row=modal.querySelector('[data-wire="'+focus+'"]')
+   row.open=true;row.scrollIntoView({block:'nearest'})
+ }
 }
 
 function gate(){
@@ -566,6 +678,10 @@ function endPage(){
 function render(keep=false){
  const scroll=panel.scrollTop
  draft=s.end?null:G.plan(s,strategic,manual)
+ // 从其他入口改令后，不再把已被替换的批复记成签发过的命令。
+ for(const [k,e] of Object.entries(replies))if(!Replies.matches(e,strategic,manual))delete replies[k]
+ const current=Object.keys(replies).length?JSON.stringify(desk()):''
+ if(current!==savedDesk&&save('auto'))savedDesk=current
  top()
  panel.innerHTML=[decision,roster,archive][tab]()
  panel.scrollTop=keep?scroll:0
@@ -609,9 +725,10 @@ function run(n){
  clearTimeout(timer);$('#toast').hidden=true
  modal.close()
  const first=s.t
- let a=G.step(s,strategic,manual)
+ const signed=Object.fromEntries(Object.entries(replies).map(([k,e])=>[k,e.comment]))
+ let a=G.step(s,strategic,manual,signed)
  while(s.t<first+n&&!s.end&&s.t!==G.limit&&!moment(a))a=G.step(s)
- const saved=save('auto')
+ const saved=save('auto',G.record(s))
  tab=0;reset();render()
  if(!saved)return
  if(moment(a)||n===1&&a.events?.length&&!s.end&&s.t!==G.limit){bulletin(s.t-1);return}
@@ -634,7 +751,7 @@ function run(n){
 }
 function menu(){
  const entries=['auto','1','2','3','backup']
- dialog('系统菜单 · 存档',`<p class="note">进度保存在当前浏览器。系统每周自动保存，手动存档保留到上一次签发。</p>
+ dialog('系统菜单 · 存档',`<p class="note">进度保存在当前浏览器。系统每周自动保存。若有待签发的战报批复，存档同时保留本周部署。</p>
  ${entries.map((k,i)=>{
    const data=read(k),n=data?.turns?.length
    return `<div class="slot"><div><b>${['自动存档','手动存档 一','手动存档 二','手动存档 三','回档前备份'][i]}</b><small>${n!=null?date(n)+' · 已推演 '+n+' 周':'空'}</small></div>
@@ -648,7 +765,7 @@ function ask(title,body,act,id='',ok='确认'){
 }
 function replace(game,backup=true){
  if(backup&&!save('backup'))return
- if(!save('auto',G.record(game)))return
+ if(!save('auto',progress(game,loadedDesks.get(game)||null)))return
  newState(game)
 }
 function help(){
@@ -670,6 +787,8 @@ function help(){
  <h3>黑龙江防务</h3><p>林彪部、萧劲光部只要有一部仍在东北、通辽、赤峰或海拉尔，国军就不会主动进攻黑龙江五城。隐蔽或离开哈尔滨不影响这一判断。两部都离开关外后，国军仍优先选择其他目标，对黑龙江的出击概率降为通常的四分之一。</p>
  <h3>建国与重大事件</h3><p>从「战局档案」打开「重大事件」查阅专报。定都后地图改称北京，手令兼认北京、北平。1949 年 10 月 1 日结算时，若我军尚未占据首都，开国大典顺延。建国后可继续作战。</p>
  <h3>国军战损与补充</h3><p>士气和装备严重不足的国军会失去主动进攻能力，即使守住据点也可能溃散。后期国军可就近征补，新兵初期只发挥三分之一战力。沿海转运会减少敌军在大陆的兵力。</p>
+ <h3>战报批复</h3><p>在最新战报中展开来电，点「主席批复」。可派可达部队驰援、安排原部轮休，或点「另拟军令」逐行下令。「暂缓所请」保留原部署。多封电报可分别批复，核对无误后随全军一起签发。</p>
+ <p>签发前可在原电下撤回批复，恢复该批复替换的军令。直接改令会取消与新令冲突的批复标记。历周战报只供查阅。</p>
  <h3>战局档案</h3><p>点「上周战报」或「历周战报」阅读军委收电。点标题展开其余来电，点地名查看当周末的地图。电文根据本局推演拟写，人物、战果及前线细节仅供游戏体验。</p>
  <p>拖动滑条回看每周初的地图。「战役对照」比较参考日期和本局战报。「国军动向」记录主官去向与赴台人员。终局开放双方兵力曲线，可定位我军首次超过国军的周次。快速回档前会保存当前进度，可在系统菜单切回。兵力和各项概率均为兵棋设定。</p>
  </div>`,true)
@@ -752,6 +871,11 @@ function act(a,k){
    case 'ledger':ledger();break
    case 'island':island();break
    case 'report':report(i);break
+   case 'reply':openReply(i);break
+   case 'replyMode':showReplyMode(k);break
+   case 'backReport':report(s.t-1,i);break
+   case 'issueReply':issueReply();break
+   case 'retractReply':retractReply(i);break
    case 'wireMap':{
      const [t,id]=k.split('|').map(Number)
      area=C[id].zone;preview(t+1);pick(C[id],null,true);break
@@ -769,12 +893,12 @@ function act(a,k){
    case 'doSave':if(save(k))menu();break
    case 'load':ask('读取进度','将载入此栏上次签发后的战局，替换自动存档和本周草案。','doLoad',k);break
    case 'doLoad':
-     try{replace(G.restore(read(k)),k==='backup')}catch{toast('存档无法读取，当前进度已保留')}break
+     try{replace(loadGame(read(k)),k==='backup')}catch{toast('存档无法读取，当前进度已保留')}break
    case 'restart':ask('重新开局','回到 1946 年 6 月 29 日，当前进度会写入回档前备份，手动存档保留。','new');break
    case 'new':replace(G.start());break
    case 'export':{
      const a=document.createElement('a')
-     a.href=URL.createObjectURL(new Blob([JSON.stringify(G.record(s))],{type:'application/json'}))
+     a.href=URL.createObjectURL(new Blob([JSON.stringify(progress())],{type:'application/json'}))
      a.download='解放全中国-'+date(s.t)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);break
    }
    case 'import':$('#file').click();break
@@ -787,12 +911,14 @@ document.addEventListener('click',e=>{
  if(b&&!b.disabled)act(b.dataset.a,b.dataset.id||'')
 })
 document.addEventListener('input',e=>{
+ if(e.target.id==='replyText')previewReply()
  if(e.target.id==='slider')preview(+e.target.value,true)
  if(e.target.id==='writing'){
    writing=e.target.value;$('#parsed').textContent='';$('[data-a=useText]').disabled=true
  }
 })
 document.addEventListener('change',async e=>{
+ if(e.target.id==='replyPlan')previewReply()
  if(e.target.id==='zone')listGoals()
  if(e.target.id==='chooseCity'){editTarget=+e.target.value;showAct()}
  if(e.target.id==='file'&&e.target.files[0]){
@@ -801,7 +927,7 @@ document.addEventListener('change',async e=>{
      if(file.size>3000000)throw Error()
      const data=JSON.parse(await file.text())
      if(data.turns.length>2000)throw Error()
-     const imported=G.restore(data)
+     const imported=loadGame(data)
      ask('导入进度','将回到 '+date(imported.t)+'。当前进度会写入回档前备份。','importReady')
      $('[data-a=importReady]').onclick=()=>replace(imported)
    }catch{toast('无法识别这份进度，当前战局未更改')}

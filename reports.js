@@ -15,9 +15,9 @@ const Reports=(G=>{
    const names=ids=>ids.map(i=>v.units[i].leader+'部').join('、')
    const pick=(id,...lines)=>lines[(v.t+id)%lines.length]
    // 点名部队、重大伤亡和主战场优先。同一地点只摘一份，其他战果仍见逐项记录。
-   function file(score,kind,id,units,title,from,body){
+   function file(score,kind,id,units,title,from,body,requests=[]){
      const named=units.some(i=>a.manual[i])
-     inbox.push({score:score+(named?80:0),kind,id,units,title,from,body})
+     inbox.push({score:score+(named?80:0),kind,id,units,title,from,body,requests})
    }
    function nextOrder(i,id){
      const o=a.manual[i]
@@ -49,14 +49,14 @@ const Reports=(G=>{
          title=city+'和平解放'
          body=city+'守军接受改编，'+force+'已进城接防。'+
            (r.theirs?'据交接名册，守军约'+people(r.theirs)+'。':'')+
-           '城防图、印信和仓库清册分项点交。请速派接管人员与我部接洽。'
+           '城防图、印信和仓库清册分项点交。请调友军接防，准我部就地整补。'
        }else if(win){
          title=(last&&!last.red&&!last.win?'收复':'攻克')+city
          const fates=(a.fates||[]).filter(f=>f.loc===id)
          const confirmed=fates.length?'敌'+v.units[fates[0].i].leader+({
            '投降':'率部投降','被俘':'已被俘','被击毙':'已被击毙','逃跑':'已逃脱'
          }[fates[0].fate]||'部已放下武器')+'。':''
-         const handover=hub(c)?'请派兵站人员前来核收仓粮，沿途粮车可向此地接运。':
+         const handover=hub(c)?'兵站人员正在核收仓粮，沿途粮车可向此地接运。':
            major(c)?'接防各部已分头看守电厂、水厂和仓库，等候接管。':
            pick(id,'各营正清点缴获，枪械、弹药分开造册。','先头部队已到城内，电话班正往前架线。','城内各处仓库已派人看守，所存粮秣尚待清点。')
          const entry=last&&!last.red&&!last.win?'夺回'+city+'，上周丢失的阵地已收复。':
@@ -94,7 +94,24 @@ const Reports=(G=>{
          body+=losses(r)
        }
      }
-     file(score,peaceful?'接防':win?'战况':'急电',id,ours,title,from,body)
+     const active=ours.map(i=>end.units[i]).filter(u=>u.n)
+     const requests=[]
+     if(win){
+       if(!peaceful)body+=exits(end,id,false).length?'请调一部增援'+city+'，接替我部警戒。':'请示能否留驻整补。'
+       requests.push('aid','rest','guard')
+     }else if(active.length){
+       const rear=active.find(u=>end.red[u.loc])
+       if(r.red){
+         if(r.ours>=8||active.some(u=>u.fat>=45))body+='请准我部休整一周。'
+         requests.push('rest','siege','aid')
+         if(r.wall&&v.guns<65)requests.push('guns')
+         if(v.stock<8)requests.push('supply')
+       }else if(rear){
+         body+='请调友军增援'+place(rear.loc)+'，掩护收容。'
+         requests.push('aid','guard','rest')
+       }else requests.push('hide','move')
+     }
+     file(score,peaceful?'接防':win?'战况':'急电',id,ours,title,from,body,requests)
    }
    for(const r of a.battles)battle(r)
 
@@ -105,7 +122,7 @@ const Reports=(G=>{
        const positions=columns.map((x,j)=>x.leader+(j===2?'旅':'部')+['已抵','转至','进至'][j]+place(x.loc)).join('，')
        const seen=columns.filter(x=>!x.hidden)
        const contact=seen.length?names(seen.map(x=>x.i))+'行踪已露，请注意接应。':'三路均已隐蔽。各部按约定时刻通报，掉队人员由沿途交通站收容。'
-       file(75,'急电',u.loc,routes,place(u.loc)+'分路突围',u.name,'奉令分路突围。'+positions+'。'+contact)
+       file(75,'急电',u.loc,routes,place(u.loc)+'分路突围',u.name,'奉令分路突围。'+positions+'。'+contact+'请示各部是否就地隐蔽待命。',['hide','rest'])
      }
      if(o.act==='siege'&&!a.battles.some(r=>r.id===id)){
        const roads=exits(end,id,false)
@@ -113,10 +130,10 @@ const Reports=(G=>{
          '仅通往'+place(roads[0])+'一路仍在敌手，尚不能报合围。':
          '通往'+list(roads.slice(0,2))+'等处的道路仍在敌手，须防援敌。'
        const line=end.siege[id]>=4?
-         pick(id,'阵地已推近城沿，前沿请派人同守军接洽。','请示能否先行劝降，以免城内再遭炮火。'):
+         pick(id,'阵地已推近城沿，请示继续围困还是发起总攻。','请示能否继续围城，争取守军放下武器。'):
          pick(id,'民工夜间把粮送到围城各部，空车接运伤员。','各营轮班挖交通壕，粮秣仍由后方分段接送。','野战电话已通到前沿，另留通信员徒步传递急件。')
        file(23+end.siege[id]*2,'围城',id,[i],city+'外围情况',sender(u),
-         who+(v.siege[id]?'继续围困':'奉命围困')+city+'。'+ring+line)
+         who+(v.siege[id]?'继续围困':'奉命围困')+city+'。'+ring+line,['siege','strike','rest'])
      }
      if(o.act==='move'&&now.n){
        const path=G.route(v,u,o)
@@ -127,7 +144,7 @@ const Reports=(G=>{
          pick(id,'宿营地按连分派，后续粮车凭路条交接。','前队到站即派人回迎辎重，沿途留有路标。','各营正清点人马，请将下一批粮秣送往新驻地。')
        const result=arrived?'到达'+city+'。'+delay:'到达'+city+'后又转至'+place(now.loc)+'。'
        file(10+path.length*4+(now.fat>=45?8:0),'行军',id,[i],who+'转移',sender(u),
-         who+'自'+place(u.loc)+'出发'+via+'，'+result+nextOrder(i,id))
+         who+'自'+place(u.loc)+'出发'+via+'，'+result+nextOrder(i,id),now.fat>=45?['rest','guard']:['guard','rest','supply'])
      }
      if((o.act==='hide'||o.act==='infiltrate'||/隐蔽失效/.test(now.signal))&&now.n){
        const location=place(now.loc)
@@ -136,7 +153,7 @@ const Reports=(G=>{
          pick(i,'部队分散宿营，尚未暴露。电台只在约定时刻通报。','各部已隐蔽，炊事班分户做饭，联络员照旧往返。','我部仍未暴露。各连分散在村内，来往公文由交通员转送。'):
          (/搜索/.test(now.signal)?'经敌搜索，原隐蔽地点已暴露。':'未能隐蔽，行踪已为敌察知。')+'请示是否另择地点转移。'
        const score=!now.hidden?33:o.act==='infiltrate'?26:u.hidden?2:17
-       file(score,now.hidden?'联络':'急电',now.loc,[i],who+(now.hidden?'隐蔽回电':'行踪暴露'),sender(u),lead+text)
+       file(score,now.hidden?'联络':'急电',now.loc,[i],who+(now.hidden?'隐蔽回电':'行踪暴露'),sender(u),lead+text,now.hidden?['hide','move']:['move','hide'])
      }
    }
    for(const r of a.raids||[]){
@@ -144,7 +161,7 @@ const Reports=(G=>{
      const result=r.loot?'缴获的军需物资已送回，枪械留队补用，余物交军需处清点。':
        '行动受挫，此次减员'+people(r.loss)+'。各连正分头收容失散人员。'
      file(31,'战况',r.id,[r.i],city+(r.loot?'袭扰得手':'袭扰受挫'),sender(u),
-       u.leader+'部奉命袭扰'+city+'外围。'+result)
+       u.leader+'部奉命袭扰'+city+'外围。'+result,['rest','hide'])
    }
    // 地方情报只引用本周末我方已能抵近侦察的目标，用地图相同的估算口径。
    for(const enemy of live(end,false)){
@@ -170,13 +187,13 @@ const Reports=(G=>{
      const u=resting[0],now=end.units[u.i]
      file(15,'整训',now.loc,[u.i],place(now.loc)+'整补',sender(u),
        u.leader+'部奉命整训，现有'+people(now.n)+'。'+pick(u.i,'各连洗晒被服，军械员逐枪检查。','老战士分班带新兵，先练行军集合，再练实弹射击。','各营补做鞋袜，卫生员挨班检查脚伤。')+
-       (now.fat>=45?'疲劳尚未消除，请缓调。':'体力已有恢复，下一步行动听候指示。'))
+       (now.fat>=45?'疲劳尚未消除，请缓调。':'体力已有恢复，下一步行动听候指示。'),['rest','guard'])
    }
    if(worn.length){
      const u=worn[0]
-     file(11+Math.min(16,worn.length*3),'军务',u.loc,[],place(u.loc)+'请休整',sender(u),
+     file(25+Math.min(12,worn.length*3),'军务',u.loc,[u.i],place(u.loc)+'请休整',sender(u),
        '本部现驻'+place(u.loc)+'，实有'+people(u.n)+'。'+pick(u.i,'战士脚伤渐多，收容队尚在沿途接应。','各连报来，战士一停下便倚着背包打盹。','前队宿营时，后队往往还在路上。')+
-       '如任务许可，请准短期休整，补齐鞋袜干粮。')
+       '如任务许可，请准短期休整，补齐鞋袜干粮。',['rest','guard','aid'])
    }
    const roads=a.works?.damaged.filter(([,old,n])=>n>=30&&n>old).sort((x,y)=>y[2]-x[2])
    if(roads?.length){
@@ -189,7 +206,7 @@ const Reports=(G=>{
    const rear=a.p.act==='supply'?'各地支前队已把粮秣分批送到兵站。':a.loot?'本周缴获的物资已列入收支表。':'各站粮秣收支已核齐。'
    const ration=tight?(end.stock?'现存军需只余'+end.stock+'点':'库存军需已告罄')+'，请速动员支前，先接济前沿。':
      pick(v.t%5,'沿途设站换肩，回程担架就便接运伤病员。','各站按部队实有人数发粮，新到人员另造花名册。','粮食、被服分批起运，交接凭据随车带回。')
-   file(tight?61:a.p.act==='supply'?28:9,'军需',null,[],tight?'前线催粮':'支前运输','军需处',rear+ration)
+   file(tight?61:a.p.act==='supply'?28:9,'军需',null,[],tight?'前线催粮':'支前运输','军需处',rear+ration,['supply'])
    if(a.recruits){
      const text=a.integrated?'收编人员'+people(a.integrated)+'另造名册，分批补入各部。':''
      file(a.p.act==='train'||a.integrated>=10?30:8,'军务',null,[],'兵员补充','军务处',

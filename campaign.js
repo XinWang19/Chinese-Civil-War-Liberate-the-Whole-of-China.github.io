@@ -308,11 +308,18 @@ const Game=((W,F,D,Infra,R)=>{
  const contact=a=>a.battles.some(b=>!T.outside(C[b.id])&&
    (b.red?b.who:b.defenders).some(i=>T.columns(a.frame.units[i])))
  const coast=s=>['潍坊','青岛','烟台'].every(n=>s.red[N[n].id])
- function step(s,p,manual=R.continuing(s)){
+ function step(s,p,manual=R.continuing(s),replies){
    if(s.end)throw Error('本局已结束')
    const b=plan(s,p,manual),works=Infra.weekly(s)
    const a={frame:snapshot(s),title:R.brief(s).title,p:{...b.p},orders:structuredClone(b.orders),manual:structuredClone(manual),
      taken:[],lost:[],lines:[],battles:[],signals:[],spent:fee(b.p),loot:0,art:0,drill:0,enemyLoss:0,integrated:0,news:[]}
+   // 批复附在真正执行军令的这一周，不回写上周战报，回档时自然撤销。
+   if(replies&&s.t){
+     for(const [k,text] of Object.entries(replies)){
+       if(!/^[012]$/.test(k)||typeof text!=='string'||text.length>1500)throw Error('批复记录有误')
+       ;(a.replies??={})[k]=text
+     }
+   }
    const modern=T.modern(s)
    for(const [k,task] of Object.entries(b.tasks)){
      if(!task.why)continue
@@ -369,7 +376,7 @@ const Game=((W,F,D,Infra,R)=>{
  // 存档只记录初始种子和签发过的命令。读取时重新结算，回到同一周可重现当时全部状态。
  function record(s,t=s.t){
    return {v:4,seed:s.initial,classicWeeks:Math.min(t,s.classicWeeks),v2Weeks:Math.min(t,s.v2Weeks||0),
-     v3Weeks:Math.min(t,s.v3Weeks||0),turns:s.log.slice(0,t).map(a=>[a.p,a.manual])}
+     v3Weeks:Math.min(t,s.v3Weeks||0),turns:s.log.slice(0,t).map(a=>a.replies?[a.p,a.manual,a.replies]:[a.p,a.manual])}
  }
  function restore(data){
    if(![1,2,3,4].includes(data?.v)||!Number.isInteger(data.seed)||!Array.isArray(data.turns))throw Error('无法识别存档')
@@ -382,7 +389,7 @@ const Game=((W,F,D,Infra,R)=>{
    const v3Weeks=data.v===3?data.turns.length:data.v===4?data.v3Weeks:0
    if(!Number.isInteger(v3Weeks)||v3Weeks<0||v3Weeks>data.turns.length)throw Error('旧版周次错误')
    if(v3Weeks)s.v3Weeks=v3Weeks
-   for(const [p,manual] of data.turns)step(s,p,manual)
+   for(const [p,manual,replies] of data.turns)step(s,p,manual,replies)
    return s
  }
  return {...R,step,record,restore,snapshot,frame,achieved,capacity,travelCost,hideChance,contact,island:L.island,northernGuard:T.northernGuard,label:H.label}
