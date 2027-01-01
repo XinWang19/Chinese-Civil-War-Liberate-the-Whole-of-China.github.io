@@ -152,12 +152,12 @@ function decision(){
  if(s.end)return endPage()
  const b=dispatch
  const choices=b.choices.some(p=>chosen(p,strategic))?b.choices:[...b.choices.slice(0,2),strategic]
- const last=s.log.at(-1),v=last?.frame
- const news=last?.news[0]||last?.signals.map(([i,t])=>s.units[i].leader+' · '+t).at(-1)
+ const last=s.log.at(-1)
+ const news=last&&(last.news[0]||telegrams(s.t-1)[0].title)
  return `${banner(G.label(s,b.title),`<span>${b.z}</span> ${F.events.some(e=>e.t===s.t)?'战役急电':'前线来电'}`)}
  <div class="dispatch">
  <div class="message">${G.label(s,b.body)}</div>
- ${last?btn(last.events?.length?'bulletin':'report',`<span>上周</span><div>${news||`解放 ${last.taken.length} 城　失守 ${last.lost.length} 城　兵力 ${withUnit(G.strength(s)-G.strength(v))}`}</div>${icon('right',16)}`,s.t-1,'recap'):''}
+ ${last?btn(last.events?.length?'bulletin':'report',`<span>上周${last.events?.length?'要报':'战报'}</span><div>${news}</div>${icon('right',16)}`,s.t-1,'recap'):''}
  ${titleRow('战略方针',btn('strategy',icon('tune',16)+'自定方针','','link'))}
  <div class="choices">${choices.map((p,i)=>{
    const [label,desc]=F.policies[p.act],on=chosen(p,strategic),no=G.checkStrategy(s,p)
@@ -443,6 +443,24 @@ function compare(){
  show(view().t)
 }
 
+const postbag=new WeakMap()
+function telegrams(t){
+ const a=s.log[t]
+ if(!postbag.has(a))postbag.set(a,Reports.week(a,G.frame(s,t+1),s.log[t-1]))
+ return postbag.get(a)
+}
+function wireSheet(t){
+ const wires=telegrams(t),v=s.log[t].frame
+ const body=w=>`<div class="wireBody">${esc(w.body)}</div>
+   <div class="wireSign">${w.id==null?'':btn('wireMap',icon('pin',14)+place(C[w.id],v),t+'|'+w.id,'wireMap')}
+   <b>${esc(w.from)}</b></div>`
+ const tag=w=>`<span class="wireTag${w.kind==='急电'?' urgent':''}">${w.kind}</span>`
+ return `<section class="wires" aria-label="军委收电">
+   <div class="wireHead">${tag(wires[0])}<h3>中央军委收电</h3><small>第 ${String(t+1).padStart(3,'0')} 期 · 本局拟电</small></div>
+   ${body(wires[0])}
+   ${wires.slice(1).map(w=>`<details class="wire"><summary>${tag(w)}<strong>${esc(w.title)}</strong>${icon('down',15)}</summary>${body(w)}</details>`).join('')}
+ </section>`
+}
 function archive(){
  const v=view()
  return `<div class="pad">${titleRow('战局回看',btn('growth',icon('chart')+'实力变化','','link'))}
@@ -452,13 +470,14 @@ function archive(){
  ${numbers(v)}
  <div class="buttons mini">${btn('eventLog','重大事件')}${btn('timeline','战役对照')}${btn('ledger','国军动向')}${s.end?btn('compare','双方兵力'):''}</div>
  ${titleRow('历周战报',btn('milestones','大事记','','link'))}
- ${s.log.length?s.log.map((a,t)=>btn('report',`<div><b>第 ${t+1} 周 · ${a.events?.at(-1).title||G.label(a.frame,a.title)}</b><small>${date(t)}　${policyName(a.p,a.frame)}　${a.news.length?'★ 要报':''}</small></div><b class="${a.taken.length<a.lost.length?'neg':'positive'}">${delta(a.taken.length-a.lost.length)} 城</b>${icon('right',15)}`,t,'item')).reverse().join(''):'<p class="note">签发第一道军令后，周报和周初地图会保存在这里。</p>'}</div>`
+ ${s.log.length?s.log.map((a,t)=>btn('report',`<div><b>第 ${t+1} 周 · ${a.events?.at(-1).title||telegrams(t)[0].title}</b><small>${date(t+1)}　${policyName(a.p,a.frame)}　${a.news.length?'★ 要报':''}</small></div><b class="${a.taken.length<a.lost.length?'neg':'positive'}">${delta(a.taken.length-a.lost.length)} 城</b>${icon('right',15)}`,t,'item')).reverse().join(''):'<p class="note">签发第一道军令后，周报和周初地图会保存在这里。</p>'}</div>`
 }
 function report(t){
  const a=s.log[t],v=a.frame,end=G.frame(s,t+1)
  const units=G.live(v)
- dialog(`第 ${t+1} 周 · 战报`,`${banner(G.label(v,a.title),date(t)+' — '+date(t+1),F.phase(t))}
+ dialog(`第 ${t+1} 周 · 战报`,`${banner(telegrams(t)[0].title,date(t)+' — '+date(t+1),F.phase(t))}
  <div class="report">
+ ${wireSheet(t)}
  ${a.events?.length?btn('bulletin',icon('star',18)+`<span>${a.events.map(e=>e.title).reverse().join(' · ')}</span>`+icon('right',14),t,'recap bulletinLink'):''}
  ${a.news.filter(n=>!a.events?.some(e=>e.title===n)).map(n=>`<div class="headline">${n}</div>`).join('')}
  ${titleRow(a.p.z+' · '+policyName(a.p,v),`<small>点名 ${Object.keys(a.manual).length} 部</small>`)}
@@ -472,8 +491,11 @@ function report(t){
  ${titleRow('接战记录')}
  ${a.battles.map(r=>{
    const text=r.red?r.peaceful?'和平解放':r.win?'攻克':'强攻未克':r.win?'守住':'失守'
+   const detail=r.peaceful?'守军接受改编'+(r.theirs?'　交接约 '+num(r.theirs)+'人':''):
+     '战前胜算 '+r.chance+'%　'+(r.red||r.defenders.length?'我军减员 '+num(r.ours):'地方部队守备')+
+     (r.theirs?'　敌机动部队约损失 '+num(r.theirs):'')
    return `<div class="combat"><b class="${r.win?'positive':'neg'}">${text} · ${place(C[r.id],v)}</b>　${r.who.map(i=>v.units[i].leader).join('、')}${r.red?'部':'部来攻'}
-   <small>${r.wall?'大城市　':''}${r.large?'大兵团　':''}${r.peaceful?'守军接受改编':'战前胜算 '+r.chance+'%'}　我军减员 ${num(r.ours)}　敌军约损失 ${num(r.theirs)}</small></div>`}).join('')||'<p class="note">本周无城市攻防战。</p>'}
+   <small>${r.wall?'大城市　':''}${r.large?'大兵团　':''}${detail}</small></div>`}).join('')||'<p class="note">本周无城市攻防战。</p>'}
  ${a.levies?.length?`<p>侦察获悉国军在 ${a.levies.length} 处补入新兵，${s.end?'共 '+num(G.sum(a.levies,x=>x.n))+'人。':'尚未完成训练。'}</p>`:''}
  ${a.lines.map(m=>`<p>${G.label(v,m)}</p>`).join('')}
  ${a.works?`<p>本周设施新增受损 ${a.works.damaged.length} 城，修复中 ${a.works.repaired} 城。</p>`:''}
@@ -648,7 +670,8 @@ function help(){
  <h3>黑龙江防务</h3><p>林彪部、萧劲光部只要有一部仍在东北、通辽、赤峰或海拉尔，国军就不会主动进攻黑龙江五城。隐蔽或离开哈尔滨不影响这一判断。两部都离开关外后，国军仍优先选择其他目标，对黑龙江的出击概率降为通常的四分之一。</p>
  <h3>建国与重大事件</h3><p>从「战局档案」打开「重大事件」查阅专报。定都后地图改称北京，手令兼认北京、北平。1949 年 10 月 1 日结算时，若我军尚未占据首都，开国大典顺延。建国后可继续作战。</p>
  <h3>国军战损与补充</h3><p>士气和装备严重不足的国军会失去主动进攻能力，即使守住据点也可能溃散。后期国军可就近征补，新兵初期只发挥三分之一战力。沿海转运会减少敌军在大陆的兵力。</p>
- <h3>战局档案</h3><p>拖动滑条回看每周初的地图。「战役对照」比较参考日期和本局战报。「国军动向」记录主官去向与赴台人员。终局开放双方兵力曲线，可定位我军首次超过国军的周次。快速回档前会保存当前进度，可在系统菜单切回。兵力、战役电文和各项概率均为兵棋设定。</p>
+ <h3>战局档案</h3><p>点「上周战报」或「历周战报」阅读军委收电。点标题展开其余来电，点地名查看当周末的地图。电文根据本局推演拟写，人物、战果及前线细节仅供游戏体验。</p>
+ <p>拖动滑条回看每周初的地图。「战役对照」比较参考日期和本局战报。「国军动向」记录主官去向与赴台人员。终局开放双方兵力曲线，可定位我军首次超过国军的周次。快速回档前会保存当前进度，可在系统菜单切回。兵力和各项概率均为兵棋设定。</p>
  </div>`,true)
 }
 const centers={东北:'四平',华北:'石家庄',中原:'信阳',华东:'南京',西北:'兰州',华南:'广州',西南:'贵阳',台湾:'台中'}
@@ -729,6 +752,10 @@ function act(a,k){
    case 'ledger':ledger();break
    case 'island':island();break
    case 'report':report(i);break
+   case 'wireMap':{
+     const [t,id]=k.split('|').map(Number)
+     area=C[id].zone;preview(t+1);pick(C[id],null,true);break
+   }
    case 'milestones':milestones();break
    case 'eventLog':eventLog();break
    case 'bulletin':bulletin(i);break

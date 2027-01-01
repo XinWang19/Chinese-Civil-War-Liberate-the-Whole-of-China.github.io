@@ -105,12 +105,14 @@ const Game=((W,F,D,Infra,R)=>{
          const success=roll(s,(strong?52:78)+(a.frame.units[u.i].hidden?17:0))
          if(success){
            const loot=1+Math.floor(random(s)*3)
+           ;(a.raids??=[]).push({i:u.i,id,loot,loss:0})
            a.loot+=loot;u.eq=clamp(u.eq+1);a.art+=.04
            const v=defenders[0]
            if(v)a.enemyLoss+=lose(v,Math.min(Math.floor(u.n*.04),Math.ceil(v.n*.03)))
            a.lines.push(u.leader+'部袭扰'+c.name+'，缴获 '+loot+' 点军需。')
          }else{
            const n=lose(u,Math.ceil(u.n*.019))
+           ;(a.raids??=[]).push({i:u.i,id,loot:0,loss:n})
            a.lines.push(u.leader+'部在'+c.name+'袭扰受挫，损失 '+num(n)+'人。')
          }
          works.battle(id,2)

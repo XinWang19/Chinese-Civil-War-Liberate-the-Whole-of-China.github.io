@@ -252,6 +252,24 @@ textarea{width:100%;resize:vertical;display:block;margin-bottom:8px}
 .line.order small{font-size:12px;min-width:4.2em;text-align:right}
 .mini{gap:5px;margin-top:3px}
 .combat,.report p{border-bottom:1px solid var(--line);padding:7px 0}
+.wires{--seal:#913526;padding:12px 17px 2px;background:var(--grain),linear-gradient(112deg,#fff8e6,#faefd6);border:1px solid #b2986f;box-shadow:0 2px 3px #4d381117}
+.wireHead,.wireSign,.wire summary,.wireTag{display:flex;align-items:center}
+.wireHead{gap:11px;color:var(--seal);border-bottom:3px double #a84937a8;padding-bottom:9px}
+.wireHead h3{font:bold 20px/1.3 var(--song);letter-spacing:3px}
+.wireHead small{margin-left:auto;font-size:12px}
+.wireTag{font:700 14px/1.45 var(--song);letter-spacing:2px;white-space:nowrap;border:1px solid currentColor;color:#79522b;border-radius:2px;padding:0 3px 0 5px}
+.wireTag.urgent{border:2px solid currentColor;color:#ac2c1e;transform:rotate(-3deg)}
+.wireBody{font:17px/1.88 var(--song);margin:8px 0 5px;letter-spacing:.4px;text-indent:2em;background:repeating-linear-gradient(transparent 0 calc(1.88em - 1px),#af81542b calc(1.88em - 1px) 1.88em)}
+.wireSign{justify-content:space-between;gap:8px;margin:6px 0 10px}
+.wireSign b{font:700 17px/1.5 var(--kai);text-align:right;margin-left:auto}
+.wireMap{color:var(--seal);font-size:13px;gap:3px;padding:4px 5px 4px 1px;flex-shrink:0}
+.wire{border-top:1px dashed #aa8866a3;margin:0}
+.wire summary{gap:12px;list-style:none;padding:10px 0;color:var(--ink);font-size:14px}
+.wire summary::-webkit-details-marker{display:none}
+.wire summary:hover,.wire[open] summary{color:var(--seal)}
+.wire summary svg{margin-left:auto;color:var(--seal)}
+.wire[open] summary svg{transform:rotate(180deg)}
+.wire[open] .wireBody{margin-top:0}
 details{margin-top:13px}
 summary{font-weight:bold;cursor:pointer;color:var(--red)}
 @media(min-height:960px) and (min-width:1200px){
@@ -372,6 +390,14 @@ summary{font-weight:bold;cursor:pointer;color:var(--red)}
  #tools{border:0}
  #actions{grid-template-columns:repeat(3,1fr)}
  .dialogBody{padding:13px 14px 17px}
+ .wires{padding:10px 11px 1px}
+ .wireHead{gap:7px}
+ .wireHead h3{font-size:17px;letter-spacing:1px}
+ .wireHead small{font-size:11px}
+ .wireTag{font-size:13px}
+ .wireBody{font-size:16px}
+ .wireSign b{font-size:16px}
+ .dialogBody .scene:has(+ .report) h2{font-size:clamp(21px,6.6vw,29px);letter-spacing:2px}
  .dialogBody .scene{margin:-13px -14px 10px}
  .inauguration{margin:-13px -14px 12px;padding-top:16px}
  .dispatchText{font-size:16px;line-height:1.75}
